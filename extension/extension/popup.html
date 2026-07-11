@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Meow Mode</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <!-- Decorative background paw prints -->
+  <span class="decor decor-1">🐾</span>
+  <span class="decor decor-2">🐾</span>
+
+  <div class="container">
+    <!-- Header -->
+    <header class="header-box">
+      <h1>MEOW MODE 🐱</h1>
+    </header>
+
+    <!-- Status Indicator -->
+    <div class="card status-card">
+      <span class="label">CURRENT SITE:</span>
+      <span id="status-indicator" class="status-badge inactive">INACTIVE 🔴</span>
+    </div>
+
+    <!-- Toggle Section -->
+    <div class="card toggle-card">
+      <div class="toggle-container">
+        <span class="toggle-label">MEOW MODE</span>
+        <label class="switch">
+          <input type="checkbox" id="mode-toggle">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Stats & Action Section -->
+    <div class="card counter-card">
+      <span class="count-label">REPLACED ON THIS PAGE:</span>
+      <div id="image-count" class="count-value">0 IMAGES 🐾</div>
+    </div>
+
+    <button id="replace-btn" class="btn btn-primary">REPLACE NOW! 🐱</button>
+
+    <!-- Cat Fact Box -->
+    <div class="card fact-card">
+      <div class="fact-header">💡 CAT FACT:</div>
+      <div id="cat-fact" class="fact-text">Fetching a purr-fect cat fact...</div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
