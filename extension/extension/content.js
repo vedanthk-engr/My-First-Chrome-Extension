@@ -8,33 +8,20 @@ if (window.hasMeowModeInjected) {
   let replacedCount = 0;
   let isMeowModeEnabled = false;
   let observer = null;
-  let catImageCache = [];
 
-  // Helper to fetch cat image URLs from The Cat API
-  async function fillCatCache(limit = 20) {
-    try {
-      const res = await fetch(`https://api.thecatapi.com/v1/images/search?limit=${limit}`);
-      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        const urls = data.map(item => item.url).filter(Boolean);
-        catImageCache = [...catImageCache, ...urls];
-      }
-    } catch (e) {
-      console.error("Meow Mode: Error filling cat cache:", e);
-    }
-  }
-
-  // Get a cat image URL from cache or API
-  async function getCatImage() {
-    if (catImageCache.length === 0) {
-      await fillCatCache(10);
-    }
-    if (catImageCache.length > 0) {
-      return catImageCache.shift();
-    }
-    // Fallback if APIs are blocked or failing
-    return 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=500';
+  // Ask the background script for cat image URLs (bypasses CSP on the page)
+  async function fetchCatImagesFromBackground(count) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage({ action: "getCatImages", count: count }, (response) => {
+        if (chrome.runtime.lastError || !response || !response.urls) {
+          // Fallback image if connection or API fails
+          const fallbacks = Array(count).fill('https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=500');
+          resolve(fallbacks);
+        } else {
+          resolve(response.urls);
+        }
+      });
+    });
   }
 
   // Replace a list of image elements with cats
@@ -42,8 +29,9 @@ if (window.hasMeowModeInjected) {
     if (!images || images.length === 0) return;
 
     const listToReplace = [];
+    const lazyAttributes = ['data-src', 'data-srcset', 'data-lazy', 'data-original', 'lazy-src', 'data-src-retina'];
     
-    // Step 1: Back up original URLs synchronously to prevent race conditions
+    // Step 1: Back up original URLs and lazy load attributes
     images.forEach(img => {
       if (img.dataset.originalSrc) return; // Already replaced
 
@@ -55,6 +43,15 @@ if (window.hasMeowModeInjected) {
         img.dataset.originalSrcset = img.srcset;
         img.srcset = '';
       }
+
+      // Back up and remove lazy loading attributes to prevent website scripts from overriding our cats
+      lazyAttributes.forEach(attr => {
+        const val = img.getAttribute(attr);
+        if (val) {
+          img.setAttribute('data-original-lazy-' + attr, val);
+          img.removeAttribute(attr);
+        }
+      });
 
       // Handle source elements in parent picture tags
       const picture = img.closest('picture');
@@ -73,21 +70,18 @@ if (window.hasMeowModeInjected) {
 
     if (listToReplace.length === 0) return;
 
-    // Step 2: Ensure cache has enough items
-    if (catImageCache.length < listToReplace.length) {
-      await fillCatCache(Math.max(20, listToReplace.length));
-    }
+    // Step 2: Fetch cat image URLs from background (safely bypassing CSP)
+    const catUrls = await fetchCatImagesFromBackground(listToReplace.length);
 
-    // Step 3: Set cat image src
-    for (const img of listToReplace) {
+    // Step 3: Apply the cat images
+    listToReplace.forEach((img, index) => {
       img.dataset.isReplacing = "true";
-      const catUrl = await getCatImage();
-      img.src = catUrl;
+      img.src = catUrls[index] || 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=500';
       replacedCount++;
       delete img.dataset.isReplacing;
-    }
+    });
 
-    // Report updated count to extension popup/background
+    // Report updated count to extension popup
     try {
       chrome.runtime.sendMessage({ action: "countUpdated", count: replacedCount });
     } catch (e) {
@@ -121,7 +115,7 @@ if (window.hasMeowModeInjected) {
           });
         } else if (mutation.type === 'attributes' && mutation.target.tagName === 'IMG') {
           const img = mutation.target;
-          // Only replace if the source was changed by page script, it isn't already a cat image, and we are not in the middle of replacing it
+          // Only replace if source is changed by page script, it isn't already a cat image, and we aren't in the middle of replacing it
           if (img.src && !img.src.includes('thecatapi.com') && !img.dataset.isReplacing && img.src !== img.dataset.originalSrc) {
             imagesToReplace.push(img);
           }
@@ -165,6 +159,8 @@ if (window.hasMeowModeInjected) {
     stopObserver();
 
     const images = document.querySelectorAll('img[data-original-src]');
+    const lazyAttributes = ['data-src', 'data-srcset', 'data-lazy', 'data-original', 'lazy-src', 'data-src-retina'];
+
     images.forEach(img => {
       // Restore src
       if (img.dataset.originalSrc !== undefined) {
@@ -177,6 +173,15 @@ if (window.hasMeowModeInjected) {
         img.srcset = img.dataset.originalSrcset;
         delete img.dataset.originalSrcset;
       }
+
+      // Restore lazy attributes
+      lazyAttributes.forEach(attr => {
+        const val = img.getAttribute('data-original-lazy-' + attr);
+        if (val !== null) {
+          img.setAttribute(attr, val);
+          img.removeAttribute('data-original-lazy-' + attr);
+        }
+      });
 
       // Restore picture source elements
       const picture = img.closest('picture');
